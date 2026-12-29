@@ -156,7 +156,7 @@ fn telAlOriginal(i: u32) -> Tel {
   let c = YGEC + (1.0 - 2.0 * YGEC) * rast(select(i * 7u + 5u, no * 7u + 3u + (tk << 20u), no > 0u)); if (x <= c) { yPay = 1.0 - smoothstep(c - YGEC, c, x); return q; } if (no == 0u) { yPay = 0.0; return q; }
   var r = teller[n - 1u - no]; yT = true; yPay = smoothstep(c, c + YGEC, x) * select(1.0, mix(0.45, 1.0, smoothstep(0.25, 1.0, x)), unpack2x16float(r.pigment).x < 0.16) /* ak tel yaklaştıkça kalınlaşır: hemen tam kalınlığa varınca 0,14–0,11 m'de kar gibi duruyordu */; yA = f32((w >> 3u) & 15u); yM = f32((w >> 7u) & 15u); if (tk == 2u) { let yas = bitcast<f32>(pay.egri); if (yas < 24.0) { r = ergen(r, yas); } } return Tel(r.ucgen, r.agirlik, r.yon, r.aci, r.boy, r.egri, r.pigment, (r.tur & 0xffff00ffu) | (m << 8u), q.ilk, r.alan, q.sira, r.kume);
 }
-// Character v1: blend the young portrait hair treatment without altering
+// Character V2: blend the young portrait hair treatment without altering
 // strand indices or the resting physics mesh.
 fn telAl(i: u32) -> Tel {
   var q = telAlOriginal(i);
@@ -216,7 +216,38 @@ fn kirpikKapali(kp: f32, i: u32, T: vec3f, K0: vec3f, y58: f32 /* 58'in payı: a
   let i = g.x; if (i >= K.tel) { return; } let q = telAl(i); let tur = q.tur & 255u; let m = (q.tur >> 8u) & 255u; let toh = q.tur >> 16u;
   let ia = ucgen[3u * q.ucgen]; let ib = ucgen[3u * q.ucgen + 1u]; let ic = ucgen[3u * q.ucgen + 2u]; let p0 = v3(ia); let e1 = v3(ib) - p0; let e2 = v3(ic) - p0; let b = unpack2x16unorm(q.agirlik);
   let N = normalize((1.0 - b.x - b.y) * n3(ia) + b.x * n3(ib) + b.y * n3(ic)); let y = unpack2x16snorm(q.yon); var h = y.x * e1 + y.y * e2; h = normalize(h - dot(h, N) * N); let kok0 = p0 + b.x * e1 + b.y * e2;
-  let A = unpack2x16float(q.aci); var BR = unpack2x16float(q.boy); var E = unpack2x16float(q.egri); let S = unpack2x16float(q.alan); let ust16 = select(0u, q.sira >> 16u, tur == 0u); let gencMi = genclik() > 0.0; let kirK = select(0.0, kirPay(), tur == 0u); let kirY = basYeri(kok0); if (kirK > 0.0) { let kb = kirK * smoothstep(-34.0, -48.0, kirY.x) * smoothstep(0.0, 25.0, kirY.y); BR *= mix(vec2f(1.0), vec2f(KIRTEL.w, KIRINCE), kb); } var ow = 0.0; var onf = 0.0; var onR = 0.0;
+  var A = unpack2x16float(q.aci); var BR = unpack2x16float(q.boy); var E = unpack2x16float(q.egri); let S = unpack2x16float(q.alan); let ust16 = select(0u, q.sira >> 16u, tur == 0u); let gencMi = genclik() > 0.0; let kirK = select(0.0, kirPay(), tur == 0u); let kirY = basYeri(kok0); if (kirK > 0.0) { let kb = kirK * smoothstep(-34.0, -48.0, kirY.x) * smoothstep(0.0, 25.0, kirY.y); BR *= mix(vec2f(1.0), vec2f(KIRTEL.w, KIRINCE), kb); } var ow = 0.0; var onf = 0.0; var onR = 0.0;
+  // V2 reference groom: central part, swept-back right temple, loose left fringe,
+  // longer nape. This is a strand-direction field, not explicit braided geometry.
+  let characterAge = bitcast<f32>(teller[arrayLength(&teller) - 1u].egri);
+  let characterW = smoothstep(16.0, 24.0, characterAge) * (1.0 - smoothstep(24.0, 40.0, characterAge));
+  if (tur == 0u && characterW > 0.0 && BR.x > 1.0 && BR.y > 0.0) {
+    let cp = kirY;
+    let side = select(-1.0, 1.0, cp.x > 1.5);
+    let front = smoothstep(-8.0, 45.0, cp.z);
+    let crown = smoothstep(45.0, 99.0, cp.y);
+    let temple = smoothstep(26.0, 61.0, abs(cp.x));
+    let loose = smoothstep(1.0, 12.0, cp.x) * front * (1.0 - smoothstep(40.0, 65.0, cp.x));
+    let sweep = vec3f(side * (0.65 + 0.2 * front), -0.32, -0.8);
+    let back = vec3f(side * 0.22, -1.0, -0.25);
+    let fringe = vec3f(0.33, -1.0, 0.85);
+    let guide = mix(mix(back, sweep, max(crown, front)), fringe, loose);
+    let D = durus();
+    let R = mat3x3f(D[0].xyz, D[1].xyz, D[2].xyz);
+    let g = R * guide;
+    let tangent = g - dot(g,N)*N;
+    if (dot(tangent,tangent) > 0.0001) {
+      let jitter = (rast(toh + 991u)-0.5) * 0.28;
+      let t = normalize(tangent);
+      let groom = normalize(t*cos(jitter) + cross(N,t)*sin(jitter));
+      let v = mix(h,groom,0.90*characterW);
+      if (dot(v,v)>0.0001) { h = normalize(v); }
+    }
+    let len = mix(mix(32.0, 52.0, crown), 70.0, loose) * mix(0.80,1.15,rast(toh+992u));
+    BR.x = mix(BR.x, max(BR.x,len), characterW * (0.85 + 0.15*temple));
+    A.x = mix(A.x, mix(0.24,0.49,crown), characterW);
+    E = mix(E, vec2f(-0.30 - 0.12*crown, 0.23*(rast(toh+993u)-0.5)) / max(0.001*BR.x,0.001), characterW);
+  }
   if (ust16 > 0x0fffu && ust16 < 0x8000u && !gencMi) { /* ön saç ve tepe: tutam.ts onKod */ ow = f32(ust16 >> 12u) / 7.0 * (1.0 - saturate(-8.0 * unpack2x16float(q.kume).x)); onf = f32((ust16 >> 10u) & 3u) / 3.0; let y9 = yasliPay(); let bk = (ust16 >> 6u) & 15u; if (bk == 0u) { BR.y *= 1.0 - ow; } else { BR.x = mix(BR.x, 1.2 + 0.3 * f32(bk) * mix(1.0, 2.2, y9), ow); } BR.y *= mix(1.0, mix(ONC.x, ONC.y, onf), ow); E = mix(E, vec2f(mix(0.5, 0.15, y9) * E.x, (ONC.z + ONC.w * rast(toh + 41u)) * mix(mix(0.4, 0.3, y9), 1.0, onf)), ow); let da = ow * (f32(i32(ust16 & 63u) - 64 * i32((ust16 & 63u) >> 5u)) * 0.0981748 - 0.0005 * E.y * BR.x); h = cos(da) * h + sin(da) * cross(N, h); }
   let L = BR.x * 1e-3; var r0 = BR.y * 1e-6; var tw = 0.0; var tA = TUT58A; var tB = TUT58B; var tI = TUTILIK58; var tP = 1e-6; /* tele düşen en parlak ışık (fener de) */
   if (ust16 > 0x7fffu && !gencMi) { let y9 = yasliPay(); let y5 = ortPay(); tA = mix(mix(TUT58A, TUT58YA, y5), TUT90A * vec4f(mix(ARKA90.x, ARKA90.y, smoothstep(-30.0, 0.0, kirY.z)), 1.0, 1.0, 1.0), y9); tB = mix(mix(TUT58B, TUT58YB, y5), TUT90B, y9); tI = mix(TUTILIK58, TUTILIK90, y9); { let y9k = y9 * smoothstep(-20.0, -45.0, kirY.x); tA = mix(tA, ISIK90A, y9k); tB.x = mix(tB.x, ISIK90B, y9k); } if (kirK > 0.0) { let kk = kirK * smoothstep(-20.0, -45.0, kirY.x); tA = mix(tA, vec4f(tA.x * KIRTEL.x * mix(1.0, SAG58, y5 * (1.0 - y9)), tA.y * KIR.z, KIRTEL.z, tA.w * KIR.z), kk); tB.x = mix(tB.x, KIRTEL.y, kk); } for (var l = 0u; l < K.isik; l++) { let d = K.isiklar[l].m - kok0; tP = max(tP, dot(K.isiklar[l].E, vec3f(0.2126, 0.7152, 0.0722)) * K.isiklar[l].d2 / dot(d, d)); } if (tur == 0u) { tA.x *= 1.0 - ARA66 * smoothstep(58.0, 66.0, bitcast<f32>(teller[arrayLength(&teller) - 1u].egri)) * (1.0 - y9); } let sk = sikligi(tur, S.y, BR.x); tw = f32((ust16 >> 12u) & 7u) / 7.0 * mix(smoothstep(0.35, 0.8, sk), smoothstep(0.03, 0.15, sk), y9) * (1.0 - saturate(-8.0 * unpack2x16float(q.kume).x)); h = normalize(h + tw * tB.w * 1.6 * (f32((ust16 >> 4u) & 15u) / 7.5 - 1.0) / max(BR.x * cos(A.x), 1.0) * cross(N, h)); } if (tur == 1u && S.y <= 0.0 && A.y > 0.0) { let b8 = A.y / 0.002; r0 *= mix(1.0 / ((1.0 + 2.3 * b8) * (1.0 + 0.8 * b8)), 1.0, 1.0 - smoothstep(log(225.0), log(350.0), log(yakV()))); } /* çocuğun yanak tüyü ev bakışında eski örtmesinde */ var kok = kok0 + N * A.y * 1e-3; if (tur == 3u && S.x < 0.0) { let y_ = durus()[1].xyz; let g_ = floor(-0.5 * S.x); kok += (y_ - dot(y_, N) * N) * mix(7.0e-4, 4.0e-4, (g_ - 9.0 * floor(g_ / 9.0)) / 8.0) * (-S.x - 2.0 * g_); } /* 58 dışı: kökler kenarın 0,5 mm üstünde, altında kapağın kendi kenarı görünür */
