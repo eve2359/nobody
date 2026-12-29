@@ -1,4 +1,5 @@
 /** SAYFA: tuvali sahne işçisine verir; girdi ve arayüz burada kalır. Bu iş parçacığında ağır hesap yoktur. */
+import { CHARACTER_AGE } from '../character/portrait.ts';
 import { Arayuz } from './arayuz.ts';
 import { dilSec } from './dil.ts';
 import { ozetle } from '../cizici/onbellek.ts';
@@ -14,7 +15,7 @@ import { icYas } from '../yas/yas.ts';
 import { type Aygit, type Usul, usulSec } from './usul.ts';
 
 document.getElementById('betiksiz')?.remove();
-const arama = new URLSearchParams(location.search), elle = arama.has('elle'), /** su, fön, fener, sıcaklık (src/alet); yayın derlemesinde kendiliğinden gelir (vite.config.ts `ALET`), `?alet=0` kapatır */ alet = __ALET__ ? arama.get('alet') !== '0' : arama.get('alet') === '1', /** tanıtım çekimi: H arayüzü söndürür, imleç hep görünür, halka yok */ kayit = arama.get('kayit') === '1', telefon = matchMedia('(pointer: coarse)').matches, /** `?yas=24`: o yaşta açılır */ ilkYas = Number(arama.get('yas')) || undefined, tuval = document.getElementById('sahne') as HTMLCanvasElement, ses = new Ses(); if (elle) for (const ad of ['on', 'soz']) document.getElementById(ad)?.remove(); /* araçta bekleme ekranı yok */ const ui = new Arayuz(dilSec(location.search, navigator.languages), telefon, (a) => ses.ac(a), kayit);
+const arama = new URLSearchParams(location.search), elle = arama.has('elle'), /** su, fön, fener, sıcaklık (src/alet); yayın derlemesinde kendiliğinden gelir (vite.config.ts `ALET`), `?alet=0` kapatır */ alet = __ALET__ ? arama.get('alet') !== '0' : arama.get('alet') === '1', /** tanıtım çekimi: H arayüzü söndürür, imleç hep görünür, halka yok */ kayit = arama.get('kayit') === '1', telefon = matchMedia('(pointer: coarse)').matches, /** `?yas=24`: o yaşta açılır */ ilkYas = Number(arama.get('yas')) || CHARACTER_AGE, tuval = document.getElementById('sahne') as HTMLCanvasElement, ses = new Ses(); if (elle) for (const ad of ['on', 'soz']) document.getElementById(ad)?.remove(); /* araçta bekleme ekranı yok */ const ui = new Arayuz(dilSec(location.search, navigator.languages), telefon, (a) => ses.ac(a), kayit);
 const adres = (kod: string): string => URL.createObjectURL(new Blob([kod], { type: 'text/javascript' }));
 const durum = { evre: 'aciliyor' as 'aciliyor' | 'siluet' | 'hazir' | 'isik' | Neden, sure: { /** sayfa açılalı beri: ana betik başladı (işçi betikleri açılmış) */ betik: Math.round(performance.now()) } as Record<string, number>, uzun: [] as number[], dokunulur: false, /** açılışın işleri, bitiş anı (sayfa açılalı, ms) */ yuklenen: {} as Record<string, number>, /** kaydırıcı açıldı */ yas: false, /** aletler bu açılışta var mı */ alet, /** depo işi bitti: [yazılan iş, sonuç] */ depo: null as string | null, /** depoya yazma, ms */ yazma: 0, /** açılışın yükü (usul.ts); sahne işçisi kartla kesinleştirir */ usul: null as Usul | null };
 /** Ana iş parçacığının 50 ms'yi aşan işleri (ölçüm). */
