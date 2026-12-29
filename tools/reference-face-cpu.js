@@ -1,6 +1,6 @@
 /* CPU rasterizer: perspective-free multi-view face mesh, no WebGL requirement.
  * The same 468 vertices and z-buffer are used at every angle. */
-function renderFaceCPU(D, atlas, eyes, angles, size=440, clay=false) {
+function renderFaceCPU(D, atlas, eyes, angles, size=440, clay=false, frontPhoto=null) {
   const rad=Math.PI/180, [yaw,pitch,roll]=angles.map(x=>x*rad);
   const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(roll),sr=Math.sin(roll);
   function rot(p){let x=cy*p[0]+sy*p[2],y=p[1],z=-sy*p[0]+cy*p[2];let yy=cp*y-sp*z,zz=sp*y+cp*z;return [cr*x-sr*yy,sr*x+cr*yy,zz];}
@@ -34,7 +34,8 @@ function renderFaceCPU(D, atlas, eyes, angles, size=440, clay=false) {
           const Y=wa*D.positions[ia][1]+wb*D.positions[ib][1]+wc*D.positions[ic][1],X=wa*D.positions[ia][0]+wb*D.positions[ib][0]+wc*D.positions[ic][0];
           const shared=mix(O,Mir,sm(-.07,.07,sx)),hair=sm(.46,.86,Y),off=sm(.12,.65,sx)*sm(.08,.50,Y),weight=(.88-.64*hair)*(1-bg(shared))*(1-.35*off);
           let common=mix(F,shared,weight);
-          if(eyes){const ex=Math.floor(clamp((X*.7+1)/2,0,.999999)*eyes.width),ey=Math.floor(clamp((1-Y*.7)/2,0,.999999)*eyes.height),ei=(ey*eyes.width+ex)*4,ed=eyes.data;common=mix(common,[ed[ei],ed[ei+1],ed[ei+2]],ed[ei+3]/255);}
+          if(frontPhoto&&D.newFrontUV){const [u,v]=coord(D.newFrontUV),fx=Math.floor(clamp(u,0,.999999)*(frontPhoto.width-1)),fy=Math.floor(clamp(v,0,.999999)*(frontPhoto.height-1)),fi=(fy*frontPhoto.width+fx)*4,fd=frontPhoto.data;const color=[fd[fi],fd[fi+1],fd[fi+2]];common=mix(color,common,bg(color));}
+          else if(eyes){const ex=Math.floor(clamp((X*.7+1)/2,0,.999999)*eyes.width),ey=Math.floor(clamp((1-Y*.7)/2,0,.999999)*eyes.height),ei=(ey*eyes.width+ex)*4,ed=eyes.data;common=mix(common,[ed[ei],ed[ei+1],ed[ei+2]],ed[ei+3]/255);}
           if(yaw<0){const oldL=get(coord(uv[2])),mBg=1-sm(-.025,.065,(Mir[0]-Mir[2])/255),inward=get(M,0,.012),valid=sm(.025,.09,(inward[0]-inward[2])/255),clean=mix(Mir,inward,mBg*valid),base=mix(oldL,F,bg(oldL)),left=mix(base,clean,(.91-.61*hair)*(1-mBg*(1-valid)));rgb=mix(common,left,q);}
           else rgb=mix(common,rgb,q);
         }
